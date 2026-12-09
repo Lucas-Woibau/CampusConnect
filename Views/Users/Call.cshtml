@@ -1,132 +1,105 @@
-﻿@using CampusConnect.Models
-@using Microsoft.AspNetCore.Html
-﻿@using Microsoft.AspNetCore.Identity
-@model SearchUsers
-@inject UserManager<ApplicationUser> UserManager
+@model CampusConnect.Models.CallPageViewModel
 
-@{
-    var instituicoes = ViewData["Instituicoes"] as List<string>;
-    var instituicoesPadrao = new[] { "UNESC", "CASTELO BRANCO", "IFES", "SENAI" };
-}
-
-<div class="container mt-4 w-100 shadow-lg p-1 px-3">
-    <h2 class="text-center mb-5">CHAMADA</h2>
-    <form>
-        <div class="input-group flex-nowrap mb-3">
-            <div class="d-flex flex-column flex-md-row w-100">
-                <div class="d-flex flex-column flex-sm-row mb-2 mb-md-0">
-                    <select class="form-select me-0 me-sm-2 mb-2 mb-sm-0" asp-for="Instituicao" onchange="this.form.submit()">
-                        <option value="">Todas as instituições</option>
-                        @foreach (var instituicao in instituicoesPadrao)
-                        {
-                            <option value="@instituicao">@instituicao</option>
-                        }
-                        @foreach (var instituicao in instituicoes)
-                        {
-                            @if (!instituicoesPadrao.Contains(instituicao))
-                            {
-                                <option value="@instituicao">@instituicao.ToUpper()</option>
-                            }
-                        }
-                    </select>
-
-                    <select class="form-select me-0 me-sm-2 mb-2 mb-sm-0" asp-for="Cidade" onchange="this.form.submit()">
-                        <option value="">Todas as cidades</option>
-                        <option value="PANCAS">PANCAS</option>
-                        <option value="LAGINHA">LAGINHA</option>
-                        <option value="VILA VERDE">VILA VERDE</option>
-                    </select>
-
-                    <select class="form-select me-0 me-sm-2 mb-2 mb-sm-0" asp-for="Rota" onchange="this.form.submit()">
-                        <option value="">Todas as rotas</option>
-                        <option value="UNESC">UNESC</option>
-                        <option value="CASTELO/CENTRO/IFES">CASTELO/CENTRO/IFES</option>
-                    </select>
-                </div>
-                <div class="d-flex align-items-center justify-content-center">
-                    <div class="form-check form-switch me-5">
-                        <input class="form-check-input" type="checkbox" id="flexSwitchCheckDisabled" disabled>
-                        <label class="form-check-label" for="flexSwitchCheckDisabled">FALTA</label>
-                    </div>
-                    <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" id="flexSwitchCheckCheckedDisabled" checked disabled>
-                        <label class="form-check-label" for="flexSwitchCheckCheckedDisabled">PRESENÇA</label>
-                    </div>
-                </div>
+<div id="trip-call" class="trip-page trip-call">
+    @Html.AntiForgeryToken()
+    <h1>Chamada</h1>
+    <div class="trip-controls">
+        <div class="trip-date-controls">
+            <div>
+                <label for="call-date">Data</label>
+                <input id="call-date" name="date" class="form-control" type="date" lang="pt-BR" value="@Model.SelectedDate" required />
+                <time id="call-date-display" class="trip-support" aria-hidden="true"></time>
             </div>
         </div>
-    </form>
-    <form method="post" action="/Report/GenerateReport">
-        <input type="hidden" name="rota" value="@Model.Rota" />
-        <input type="hidden" name="cidade" value="@Model.Cidade" />
-        <input type="hidden" name="instituicao" value="@Model.Instituicao" />
-
-        <table class="table table-striped-sm w-100">
-            <thead class="shadow-sm">
-                <tr>
-                    <th>NOME</th>
-                    <th class="d-none d-md-table-cell">Instituição</th>
-                    <th class="d-none d-md-table-cell">Cidade</th>
-                    <th class="d-none d-md-table-cell">Telefone</th>
-                    <th class="d-none d-md-table-cell">Email</th>
-                    <th style="width:5px"></th>
-                </tr>
-            </thead>
-            <tbody>
-                @for (int i = 0; i < ViewBag.Users.Count; i++)
-                {
-                    var user = ViewBag.Users[i];
-                    <tr>
-                        <td>
-                            <div class="d-flex flex-column">
-                                <span class="fw-bold fs-5">@user.Nome @user.Sobrenome</span>
-
-                                <div class="d-md-none text-muted small">
-                                    <span>@user.Instituicao.ToUpper()</span> |
-                                    <span>@user.Cidade</span> |
-                                    <span>@user.Curso</span>
-                                </div>
-                            </div>
-                        </td>
-
-                        <td class="d-none d-md-table-cell align-middle">@user.Instituicao.ToUpper()</td>
-                        <td class="d-none d-md-table-cell align-middle">@user.Cidade</td>
-                        <td class="d-none d-md-table-cell align-middle">@user.PhoneNumber</td>
-                        <td class="d-none d-md-table-cell align-middle">@user.Email</td>
-
-                        <td class="align-middle text-center">
-                            <div class="form-check form-switch d-flex align-items-center justify-content-center">
-                                <input class="form-check-input" type="checkbox" id="flexSwitchCheckDefault_@i" name="attendanceList[@i].Presente" value="true" />
-                                <input type="hidden" name="attendanceList[@i].Presente" value="false" />
-                                <input type="hidden" name="attendanceList[@i].Nome" value="@user.Nome @user.Sobrenome" />
-                                <input type="hidden" name="attendanceList[@i].Instituicao" value="@user.Instituicao" />
-                                <input type="hidden" name="attendanceList[@i].Cidade" value="@user.Cidade" />
-                                <input type="hidden" name="attendanceList[@i].Curso" value="@user.Curso" />
-                                <input type="hidden" name="attendanceList[@i].Telefone" value="@user.PhoneNumber" />
-                                <input type="hidden" name="attendanceList[@i].Email" value="@user.Email" />
-                                <input type="hidden" name="attendanceList[@i].Rota" value="@user.Rota" />
-                                <input type="hidden" name="attendanceList[@i].Matricula" value="@user.Matricula" />
-                                <input type="hidden" name="attendanceList[@i].Periodo" value="@user.Periodo" />
-                            </div>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-        <div class="d-flex justify-content-center align-items-center mb-2 w-100">
-            <button class="btn btn-success" type="submit">GERAR RELATÓRIO</button>
+        <button type="button" id="call-filter-toggle" class="trip-button" aria-controls="call-filters" aria-expanded="false">Filtros</button>
+        <div id="call-filters" class="trip-filters">
+            <div>
+                <label for="call-institution">Instituição</label>
+                <select id="call-institution" name="instituicao" class="form-select">
+                    <option value="">Todas as instituições</option>
+                    @foreach (var item in Model.InstituicoesDisponiveis)
+                    {
+                        <option value="@item" selected="@(string.Equals(item, Model.Instituicao, StringComparison.OrdinalIgnoreCase))">@item</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label for="call-city">Cidade</label>
+                <select id="call-city" name="cidade" class="form-select">
+                    <option value="">Todas as cidades</option>
+                    @foreach (var item in Model.CidadesDisponiveis)
+                    {
+                        <option value="@item" selected="@(string.Equals(item, Model.Cidade, StringComparison.OrdinalIgnoreCase))">@item</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label for="call-route">Rota</label>
+                <select id="call-route" name="rota" class="form-select">
+                    <option value="">Todas as rotas</option>
+                    @foreach (var item in Model.RotasDisponiveis)
+                    {
+                        <option value="@item" selected="@(string.Equals(item, Model.Rota, StringComparison.OrdinalIgnoreCase))">@item</option>
+                    }
+                </select>
+            </div>
+            <button type="button" id="call-clear" class="trip-button" hidden>Limpar filtros</button>
         </div>
-    </form>
+    </div>
+    <p id="call-load" class="trip-message" role="status"></p>
+    <button id="call-reload" type="button" class="trip-button" hidden>Tentar novamente</button>
+    <div id="call-results" class="trip-stack" role="region" hidden>
+        <div class="trip-columns">
+            <section class="trip-card trip-return" aria-labelledby="call-return-title">
+                <div class="trip-actions mb-2">
+                    <h2 id="call-return-title">Só volta</h2>
+                    <span class="trip-tag">Sem carteirinha na ida</span>
+                </div>
+                <p id="call-return-filtered" class="trip-support" hidden></p>
+                <p id="call-return-count" class="trip-support" hidden></p>
+                <p id="call-return-status" class="trip-support" hidden></p>
+                <div id="call-return-items"></div>
+            </section>
+            <section class="trip-card" aria-labelledby="call-summary-title">
+                <h2 id="call-summary-title">Resumo da viagem</h2>
+                <p id="call-whole-trip" class="trip-support" hidden>Totais da viagem inteira</p>
+                <dl id="call-summary" class="trip-metrics"></dl>
+                <div id="call-checked"></div>
 
+                <label for="call-vehicle">Veículo da viagem</label>
+                <select id="call-vehicle" class="form-select">
+                    <option value="auto">Automático (pela lista)</option>
+                    <option value="van">Van</option>
+                    <option value="microbus">Micro-ônibus</option>
+                    <option value="bus">Ônibus</option>
+                    <option value="none">Sem veículo (0 lugares)</option>
+                </select>
+                <p id="call-capacity-warning" class="trip-support mt-2" hidden></p>
+                <p id="call-vehicle-status" class="trip-message"></p>
+                <button id="call-vehicle-retry" type="button" class="trip-button" hidden>Tentar novamente</button>
+
+                <div class="trip-export">
+                    <button id="call-copy" type="button" class="trip-button trip-primary">Copiar lista para WhatsApp</button>
+                    <button id="call-pdf" type="button" class="trip-button">Gerar PDF</button>
+                </div>
+                <p id="call-export-status" class="trip-message"></p>
+                <button id="call-pdf-retry" type="button" class="trip-button" hidden>Tentar novamente</button>
+                <div id="call-copy-fallback" hidden>
+                    <label for="call-copy-text">Lista para copiar</label>
+                    <textarea id="call-copy-text" class="form-control mb-2" rows="6" readonly></textarea>
+                    <button id="call-copy-select" type="button" class="trip-button">Selecionar texto</button>
+                </div>
+            </section>
+        </div>
+        <section class="trip-card trip-others" aria-labelledby="call-others-title">
+            <h2 id="call-others-title">Demais confirmados</h2>
+            <div id="call-others-items"></div>
+        </section>
+    </div>
+    <div id="call-announcement" class="visually-hidden" role="status"></div>
 </div>
 
-<script>
-    function updateHiddenField(index) {
-        const checkbox = document.getElementById(`flexSwitchCheckDefault_${index}`);
-        const hiddenInput = document.querySelector(`input[name="attendanceList[${index}].Presente"]`);
-        hiddenInput.value = checkbox.checked ? "true" : "false";
-    }
-</script>
-
-
-
+<script type="application/json" id="trip-call-initial-state">@Html.Raw(Model.InitialStateJson)</script>
+@section Scripts {
+    <script src="~/js/trip-call.js" asp-append-version="true" defer></script>
+}

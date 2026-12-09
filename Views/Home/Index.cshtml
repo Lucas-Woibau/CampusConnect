@@ -1,113 +1,95 @@
-﻿@inject UserManager<ApplicationUser> UserManager
-@using Microsoft.AspNetCore.Identity
-@{
-    var appUser = await UserManager.GetUserAsync(User);
-}
-<link rel="stylesheet" href="~/css/site.css" />
+@model CampusConnect.Models.HomeTripPageViewModel
 
-<div class="container-fluid text-center" style="min-height: 100vh;">
-    <div class="row align-items-center justify-content-center">
-        <div class="col-md-8">
-            @if (appUser != null)
-            {
-                <h3 class="py-3">Olá @appUser?.Nome!</h3>
-                <div class="container-fluid mt-4 shadow-lg">
-                    <h5 class="mb-0">Total de alunos: <strong>@ViewBag.TotalUsers</strong></h5>
-                    <div class="d-flex justify-content-center">
-                        <div class="chart-wrapper w-100">                            
-                            <canvas id="instituicaoChart" class="w-100"></canvas>
-                        </div>
-                    </div>
-                </div>
-            }
-            else
-            {
-                <img src="~/Images/LOGO.png" alt="Campus Connect" class="img-fluid mb-4" />
-                <div class="navbar d-flex justify-content-center">
-                    <div class="nav-item me-3">
-                        <a class="btn btn-primary px-4 py-2" asp-area="" asp-controller="Account" asp-action="Register" style="font-size: 1.2rem;">REGISTRAR</a>
-                    </div>
-                    <div class="nav-item">
-                        <a class="btn btn-success px-4 py-2" asp-area="" asp-controller="Account" asp-action="Login" style="font-size: 1.2rem;">ENTRAR</a>
-                    </div>
-                </div>
-            }
+@if (!Model.IsAuthenticated)
+{
+    <div class="text-center py-4">
+        <img src="/Images/LOGO.png" alt="Campus Connect" class="img-fluid mb-4" />
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+            <a class="trip-button trip-primary" asp-controller="Account" asp-action="Register">REGISTRAR</a>
+            <a class="trip-button" asp-controller="Account" asp-action="Login">ENTRAR</a>
         </div>
     </div>
-</div>
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        var instituicaoCounts = JSON.parse('@Html.Raw(ViewBag.UsersInst)');
-        console.log(instituicaoCounts); 
-
-        instituicaoCounts.sort((a, b) => b.Count - a.Count);
-
-        var labels = instituicaoCounts.map(x => x.Instituicao);
-        var data = instituicaoCounts.map(x => x.Count);
-
-        var fixedColors = {
-            'UNESC': '#0000FF', // Azul
-            'CASTELO BRANCO': '#00FF00', // Verde
-            'IFES': '#FF0000', // Vermelho
-            'SENAI': '#FFEB00' // Amarelo
-        };
-
-        function generateRandomColor() {
-            return '#' + Math.floor(Math.random() * 16777215).toString(16);
+}
+else
+{
+    <div id="trip-home" class="trip-page">
+        @Html.AntiForgeryToken()
+        <h1>Lista da viagem</h1>
+        @if (Model.CanOperateRoutes)
+        {
+            <div class="trip-actions route-shortcuts">
+                <a class="trip-button trip-text-action" href="/Admin/Users/Call">Abrir chamada de hoje</a>
+                <a class="trip-button trip-text-action" href="/Motorista/Rotas">Painel das rotas</a>
+            </div>
         }
+        <div class="trip-actions" role="tablist" aria-label="Dia da viagem">
+            <button id="trip-today" type="button" class="trip-button" role="tab" aria-controls="trip-day"
+                    aria-selected="true">Hoje</button>
+            <button id="trip-tomorrow" type="button" class="trip-button" role="tab" aria-controls="trip-day"
+                    aria-selected="false" tabindex="-1">Amanhã</button>
+        </div>
+        <div id="trip-day" role="tabpanel" aria-labelledby="trip-today" aria-describedby="trip-home-date">
+            <p id="trip-home-date" class="trip-date"></p>
+            <div id="trip-home-load" role="status"></div>
+            <button id="trip-home-reload" type="button" class="trip-button" hidden>Tentar novamente</button>
+            <div id="trip-home-data" class="trip-columns" hidden>
+                <div class="trip-stack">
+                    <section class="trip-card" aria-labelledby="trip-home-heading">
+                        <h2 id="trip-home-heading" tabindex="-1"></h2>
+                        <div id="trip-home-entry"></div>
+                        <p id="trip-home-message" class="trip-message" role="status"></p>
+                        <button id="trip-home-retry" type="button" class="trip-button" hidden>Tentar novamente</button>
+                    </section>
+                    <section id="route-tracker" class="trip-card" aria-labelledby="route-tracker-title" hidden>
+                        <h2 id="route-tracker-title">Andamento da volta</h2>
+                        <div data-route-content hidden>
+                            <label for="route-tracker-select">Rota</label>
+                            <select id="route-tracker-select" class="form-select mb-2"></select>
+                            <p data-route-name hidden></p>
+                            <p data-route-summary></p>
+                            <p data-route-order class="trip-support" hidden>A ordem das paradas após a UENF ainda será confirmada.</p>
+                            <ul data-route-stops class="route-stops list-unstyled" aria-label="Paradas da volta" role="list"></ul>
+                        </div>
+                        <p data-route-feedback class="trip-message"></p>
+                        <button data-route-refresh type="button" class="trip-button">Atualizar</button>
+                        <div id="push-alerts-box" class="border-top mt-3 pt-3"
+                             data-account-id="@(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value)">
+                            <p id="push-alerts-status" class="trip-support mb-2" role="status">Verificando os alertas da volta…</p>
+                            <div class="trip-actions">
+                                <button id="push-alerts-toggle" type="button" class="trip-button"
+                                        aria-describedby="push-alerts-status" disabled>Ativar alertas da volta</button>
+                                <button id="push-install" type="button" class="trip-button" hidden>Instalar aplicativo</button>
+                            </div>
+                        </div>
+                        <div data-route-announcement class="visually-hidden" role="status"></div>
+                    </section>
+                </div>
+                <div class="trip-stack">
+                    <section class="trip-card" aria-labelledby="trip-home-summary-title">
+                        <h2 id="trip-home-summary-title">Resumo da viagem</h2>
+                        <dl id="trip-home-summary" class="trip-metrics"></dl>
+                    </section>
+                    <section class="trip-card" aria-labelledby="trip-home-chart-title">
+                        <h2 id="trip-home-chart-title">Confirmados por instituição</h2>
+                        <p id="trip-home-chart-total"></p>
+                        <div id="trip-chart-frame" class="trip-chart" hidden>
+                            <canvas id="trip-chart" aria-hidden="true"></canvas>
+                        </div>
+                        <ul id="trip-home-institutions" class="trip-institutions"></ul>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script type="application/json" id="trip-home-initial-state">@Html.Raw(Model.InitialStateJson)</script>
+    <script type="application/json" id="route-tracker-initial-state">@Html.Raw(Model.RouteTrackerInitialStateJson)</script>
+}
 
-        var backgroundColors = instituicaoCounts.map(x => {
-            if (fixedColors[x.Instituicao]) {
-                return fixedColors[x.Instituicao];
-            } else {
-                return generateRandomColor(); 
-            }
-        });
-
-        var ctx = document.getElementById('instituicaoChart').getContext('2d');
-        var myPieChart = new Chart(ctx, {
-            type: 'pie',
-            position: 'right',
-            data: {
-                labels: labels,
-                datasets: [{
-                    data: data,
-                    backgroundColor: backgroundColors,
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: {
-                            color: 'white',
-                            font: {
-                                size: 15
-                            }
-                        }
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: function (tooltipItem) {
-                                return 'Total de alunos: '+ tooltipItem.raw + '.';
-                            }
-                        }
-                    }
-                }
-            }
-        });
-    });
-
-    window.addEventListener('resize', function () {
-        var ctx = document.getElementById('instituicaoChart').getContext('2d');
-        var myPieChart = Chart.getChart(ctx); // Obtém a instância do gráfico
-        if (myPieChart) { // Verifica se o gráfico existe
-            myPieChart.resize();
-            myPieChart.update(); // Força a atualização do gráfico
-        }
-    });
-</script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
+@section Scripts {
+    @if (Model.IsAuthenticated)
+    {
+        <script src="~/js/trip-home.js" asp-append-version="true" defer></script>
+        <script src="~/js/route-tracker.js" asp-append-version="true" defer></script>
+        <script src="~/js/push-alerts.js" asp-append-version="true" defer></script>
+    }
+}

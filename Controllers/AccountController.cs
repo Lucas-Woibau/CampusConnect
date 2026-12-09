@@ -1,9 +1,9 @@
 ﻿using CampusConnect.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc;
-using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace CampusConnect.Controllers
 {
@@ -11,12 +11,16 @@ namespace CampusConnect.Controllers
     {
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SignInManager<ApplicationUser> _signInManager;
-        private readonly IConfiguration _configuration;
-        public AccountController(UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, IConfiguration configuration)
+        private readonly TransportSettings _transportSettings;
+
+        public AccountController(
+            UserManager<ApplicationUser> userManager,
+            SignInManager<ApplicationUser> signInManager,
+            IOptions<TransportSettings> transportSettings)
         {
             _userManager = userManager;
             _signInManager = signInManager;
-            _configuration = configuration;
+            _transportSettings = transportSettings.Value;
         }
 
         public IActionResult Register()
@@ -29,33 +33,40 @@ namespace CampusConnect.Controllers
         }
 
         [HttpPost]
+        [EnableRateLimiting("auth-register")]
         public async Task<IActionResult> Register(RegisterDto registerDto)
         {
             if (_signInManager.IsSignedIn(User))
             {
                 return RedirectToAction("Index", "Home");
             }
+
+            ValidateLocationAndInstitution(
+                registerDto.Cidade,
+                registerDto.Rota,
+                registerDto.Instituicao,
+                registerDto.NovaInstituicao,
+                out var resolvedInstitution);
+
             if (!ModelState.IsValid)
             {
                 return View(registerDto);
             }
-            if (registerDto.Instituicao == "OUTRA" && !string.IsNullOrEmpty(registerDto.NovaInstituicao))
+
+            var email = registerDto.Email.Trim();
+            var user = new ApplicationUser
             {
-                registerDto.Instituicao = registerDto.NovaInstituicao.ToUpper();
-            }
-            var user = new ApplicationUser()
-            {
-                Nome = registerDto.Nome,
-                Sobrenome = registerDto.Sobrenome,
-                UserName = registerDto.Email,
-                Email = registerDto.Email,
-                PhoneNumber = registerDto.Telefone,
-                Cidade = registerDto.Cidade,
-                Rota = registerDto.Rota,
-                Instituicao = registerDto.Instituicao.ToUpper(),
-                Curso = registerDto.Curso,
-                Matricula = registerDto.Matricula,
-                Periodo = registerDto.Periodo,
+                Nome = registerDto.Nome.Trim(),
+                Sobrenome = registerDto.Sobrenome.Trim(),
+                UserName = email,
+                Email = email,
+                PhoneNumber = registerDto.Telefone.Trim(),
+                Cidade = registerDto.Cidade.Trim().ToUpperInvariant(),
+                Rota = registerDto.Rota.Trim(),
+                Instituicao = resolvedInstitution,
+                Curso = registerDto.Curso.Trim(),
+                Matricula = registerDto.Matricula.Trim(),
+                Periodo = registerDto.Periodo.Trim()
             };
 
             var result = await _userManager.CreateAsync(user, registerDto.Senha);
@@ -68,9 +79,26 @@ namespace CampusConnect.Controllers
                 return RedirectToAction("Index", "Home");
             }
 
+            var hasDuplicate = result.Errors.Any(e =>
+                string.Equals(e.Code, "DuplicateUserName", StringComparison.Ordinal) ||
+                string.Equals(e.Code, "DuplicateEmail", StringComparison.Ordinal));
+
+            if (hasDuplicate)
+            {
+                ModelState.AddModelError(
+                    string.Empty,
+                    "Não foi possível concluir o cadastro com os dados informados. Verifique o e-mail ou tente entrar na sua conta.");
+            }
+
             foreach (var error in result.Errors)
             {
-                ModelState.AddModelError("Erro ao cadastrar conta", error.Description);
+                if (string.Equals(error.Code, "DuplicateUserName", StringComparison.Ordinal) ||
+                    string.Equals(error.Code, "DuplicateEmail", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                ModelState.AddModelError(string.Empty, TranslateIdentityPasswordError(error));
             }
 
             return View(registerDto);
@@ -80,30 +108,48 @@ namespace CampusConnect.Controllers
         {
             if (_signInManager.IsSignedIn(User))
             {
-                return RedirectToAction("Index", "Home");
+                return RedirectAfterAuthenticatedPrincipal();
             }
 
             return View();
         }
 
         [HttpPost]
+        [EnableRateLimiting("auth-login")]
         public async Task<IActionResult> Login(LoginDto loginDto)
         {
             if (_signInManager.IsSignedIn(User))
             {
-                return RedirectToAction("Index", "Home");
+                return RedirectAfterAuthenticatedPrincipal();
             }
             if (!ModelState.IsValid)
             {
                 return View(loginDto);
             }
 
-            var result = await _signInManager.PasswordSignInAsync(loginDto.Email, loginDto.Senha,
-                loginDto.LembrarDeMim, false);
+            var email = loginDto.Email.Trim();
+            var result = await _signInManager.PasswordSignInAsync(
+                email,
+                loginDto.Senha,
+                loginDto.LembrarDeMim,
+                lockoutOnFailure: true);
 
             if (result.Succeeded)
             {
+                var signedUser = await _userManager.FindByEmailAsync(email);
+                if (signedUser != null
+                    && await _userManager.IsInRoleAsync(signedUser, "motorista")
+                    && !await _userManager.IsInRoleAsync(signedUser, "admin"))
+                {
+                    return Redirect("/Motorista/Rotas");
+                }
+
                 return RedirectToAction("Index", "Home");
+            }
+
+            if (result.IsLockedOut)
+            {
+                ViewBag.ErrorMessage = "Conta temporariamente bloqueada por excesso de tentativas. Aguarde 15 minutos e tente novamente.";
             }
             else
             {
@@ -113,6 +159,7 @@ namespace CampusConnect.Controllers
             return View(loginDto);
         }
 
+        [HttpPost]
         public async Task<IActionResult> Logout()
         {
             if (_signInManager.IsSignedIn(User))
@@ -132,7 +179,7 @@ namespace CampusConnect.Controllers
                 return RedirectToAction("Index", "Home");
             }
 
-            var profileDto = new ProfileDto()
+            var profileDto = new ProfileDto
             {
                 Nome = appUser.Nome,
                 Sobrenome = appUser.Sobrenome,
@@ -140,10 +187,10 @@ namespace CampusConnect.Controllers
                 Telefone = appUser.PhoneNumber ?? "",
                 Cidade = appUser.Cidade,
                 Rota = appUser.Rota,
-                Instituicao = appUser.Instituicao.ToUpper(),
+                Instituicao = appUser.Instituicao.ToUpperInvariant(),
                 Curso = appUser.Curso,
                 Matricula = appUser.Matricula,
-                Periodo = appUser.Periodo,
+                Periodo = appUser.Periodo
             };
 
             return View(profileDto);
@@ -153,39 +200,49 @@ namespace CampusConnect.Controllers
         [HttpPost]
         public async Task<IActionResult> Profile(ProfileDto profileDto)
         {
+            ValidateLocationAndInstitution(
+                profileDto.Cidade,
+                profileDto.Rota,
+                profileDto.Instituicao,
+                profileDto.NovaInstituicao,
+                out var resolvedInstitution);
+
             if (!ModelState.IsValid)
             {
-                ViewBag.ErrorMessage = "Por favor preencha todos os campos";
+                ViewBag.ErrorMessage = "Verifique os campos informados.";
                 return View(profileDto);
             }
 
             var appUser = await _userManager.GetUserAsync(User);
-
             if (appUser == null)
             {
                 return RedirectToAction("Index", "Home");
             }
 
-            if (profileDto.Instituicao == "OUTRA" && !string.IsNullOrEmpty(profileDto.NovaInstituicao))
+            var newEmail = profileDto.Email.Trim();
+            var emailChanged = !string.Equals(appUser.Email, newEmail, StringComparison.OrdinalIgnoreCase);
+            if (emailChanged)
             {
-                profileDto.Instituicao = profileDto.NovaInstituicao;
-            }
-            else if (profileDto.Instituicao != "OUTRA")
-            {
-                profileDto.NovaInstituicao = ""; // Limpa o valor da outra instituição se não for selecionada
+                var currentPasswordOk = !string.IsNullOrWhiteSpace(profileDto.SenhaAtual) &&
+                                        await _userManager.CheckPasswordAsync(appUser, profileDto.SenhaAtual);
+                if (!currentPasswordOk)
+                {
+                    TempData["ErrorMessage"] = "Para alterar o e-mail, informe sua senha atual corretamente.";
+                    return RedirectToAction("Profile");
+                }
             }
 
-            appUser.Nome = profileDto.Nome;
-            appUser.Sobrenome = profileDto.Sobrenome;
-            appUser.UserName = profileDto.Email;
-            appUser.Email = profileDto.Email;
-            appUser.PhoneNumber = profileDto.Telefone;
-            appUser.Cidade = profileDto.Cidade;
-            appUser.Instituicao = profileDto.Instituicao.ToUpper();
-            appUser.Rota = profileDto.Rota;
-            appUser.Curso = profileDto.Curso;
-            appUser.Matricula = profileDto.Matricula;
-            appUser.Periodo = profileDto.Periodo;
+            appUser.Nome = profileDto.Nome.Trim();
+            appUser.Sobrenome = profileDto.Sobrenome.Trim();
+            appUser.UserName = newEmail;
+            appUser.Email = newEmail;
+            appUser.PhoneNumber = profileDto.Telefone.Trim();
+            appUser.Cidade = profileDto.Cidade.Trim().ToUpperInvariant();
+            appUser.Instituicao = resolvedInstitution;
+            appUser.Rota = profileDto.Rota.Trim();
+            appUser.Curso = profileDto.Curso.Trim();
+            appUser.Matricula = profileDto.Matricula.Trim();
+            appUser.Periodo = profileDto.Periodo.Trim();
 
             var result = await _userManager.UpdateAsync(appUser);
 
@@ -201,7 +258,6 @@ namespace CampusConnect.Controllers
             return RedirectToAction("Profile");
         }
 
-
         [Authorize]
         public IActionResult Password()
         {
@@ -210,6 +266,7 @@ namespace CampusConnect.Controllers
 
         [Authorize]
         [HttpPost]
+        [EnableRateLimiting("auth-password")]
         public async Task<IActionResult> Password(PasswordDto passwordDto)
         {
             if (!ModelState.IsValid)
@@ -223,8 +280,10 @@ namespace CampusConnect.Controllers
                 return RedirectToAction("Index", "Home");
             }
 
-            var result = await _userManager.ChangePasswordAsync(appUser,
-                passwordDto.SenhaAtual, passwordDto.NovaSenha);
+            var result = await _userManager.ChangePasswordAsync(
+                appUser,
+                passwordDto.SenhaAtual,
+                passwordDto.NovaSenha);
 
             if (result.Succeeded)
             {
@@ -232,7 +291,8 @@ namespace CampusConnect.Controllers
             }
             else
             {
-                ViewBag.ErrorMessage = "Não foi possível atualizar a senha:" + result.Errors.First().Description;
+                ViewBag.ErrorMessage = "Não foi possível atualizar a senha: " +
+                    TranslateIdentityPasswordError(result.Errors.First());
             }
 
             return View();
@@ -253,104 +313,64 @@ namespace CampusConnect.Controllers
             return View();
         }
 
-        //[HttpPost]
-        //public async Task<IActionResult> ForgotPassword([Required, EmailAddress] string email)
-        //{
-        //    if (_signInManager.IsSignedIn(User))
-        //    {
-        //        return RedirectToAction("Index", "Home");
-        //    }
-
-        //    ViewBag.Email = email;
-
-        //    if (!ModelState.IsValid)
-        //    {
-        //        ViewBag.EmailError = ModelState["email"]?.Errors.First().ErrorMessage ?? "Invalid Email Address";
-        //        return View();
-        //    }
-
-        //    var user = await _userManager.FindByEmailAsync(email);
-
-        //    if (user != null)
-        //    {
-        //        // generate password reset token
-        //        var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-        //        string resetUrl = Url.ActionLink("ResetPassword", "Account", new { token }) ?? "URL Error";
-
-        //        // send url by email
-        //        string senderName = _configuration["BrevoSettings:SenderName"] ?? "";
-        //        string senderEmail = _configuration["BrevoSettings:SenderEmail"] ?? "";
-        //        string username = user.FirstName + " " + user.LastName;
-        //        string subject = "Password Reset";
-        //        string message = "Dear " + username + ",\n\n" +
-        //                         "You can reset your password using the following link:\n\n" +
-        //        resetUrl + "\n\n" +
-        //        "Best Regards";
-
-        //        EmailSender.SendEmail(senderName, senderEmail, username, email, subject, message);
-        //    }
-
-        //    ViewBag.SuccessMessage = "Please check your Email account and click on the Password Reset link!";
-
-        //    return View();
-        //}
-
-        //public IActionResult ResetPassword(string? token)
-        //{
-        //    if (_signInManager.IsSignedIn(User))
-        //    {
-        //        return RedirectToAction("Index", "Home");
-        //    }
-
-        //    if (token == null)
-        //    {
-        //        return RedirectToAction("Index", "Home");
-        //    }
-
-        //    return View();
-        //}
-
-
-        [HttpPost]
-        public async Task<IActionResult> ResetPassword(string? token, PasswordResetDto model)
+        private void ValidateLocationAndInstitution(
+            string? cidade,
+            string? rota,
+            string? instituicao,
+            string? novaInstituicao,
+            out string resolvedInstitution)
         {
-            if (_signInManager.IsSignedIn(User))
+            resolvedInstitution = string.Empty;
+
+            if (!CampusOptions.IsValidCidade(cidade))
             {
-                return RedirectToAction("Index", "Home");
+                ModelState.AddModelError(nameof(RegisterDto.Cidade), "Selecione uma cidade válida.");
             }
 
-            if (token == null)
+            if (!CampusOptions.IsValidRota(rota, _transportSettings))
             {
-                return RedirectToAction("Index", "Home");
+                ModelState.AddModelError(nameof(RegisterDto.Rota), "Selecione uma rota válida.");
             }
 
-            if (!ModelState.IsValid)
+            if (!CampusOptions.IsValidInstituicao(instituicao))
             {
-                return View(model);
+                ModelState.AddModelError(nameof(RegisterDto.Instituicao), "Selecione uma instituição válida.");
+                return;
             }
 
-            var user = await _userManager.FindByEmailAsync(model.Email);
-            if (user == null)
+            if (string.Equals(instituicao!.Trim(), "OUTRA", StringComparison.OrdinalIgnoreCase))
             {
-                ViewBag.ErrorMessage = "Token não é válido.";
-                return View(model);
-            }
-
-            var result = await _userManager.ResetPasswordAsync(user, token, model.Senha);
-
-            if (result.Succeeded)
-            {
-                ViewBag.SuccessMessage = "Senha atualizada.";
-            }
-            else
-            {
-                foreach (var error in result.Errors)
+                var custom = novaInstituicao?.Trim() ?? string.Empty;
+                if (custom.Length is < 1 or > 100)
                 {
-                    ModelState.AddModelError("", error.Description);
+                    ModelState.AddModelError(nameof(RegisterDto.NovaInstituicao), "Informe o nome da sua instituição (1 a 100 caracteres).");
+                    return;
                 }
+                resolvedInstitution = custom.ToUpperInvariant();
+                return;
             }
 
-            return View(model);
+            resolvedInstitution = instituicao.Trim().ToUpperInvariant();
         }
+
+        private IActionResult RedirectAfterAuthenticatedPrincipal()
+        {
+            if (User.IsInRole("motorista") && !User.IsInRole("admin"))
+            {
+                return Redirect("/Motorista/Rotas");
+            }
+
+            return RedirectToAction("Index", "Home");
+        }
+
+        private static string TranslateIdentityPasswordError(IdentityError error) => error.Code switch
+        {
+            "PasswordTooShort" => "A senha deve ter pelo menos 8 caracteres.",
+            "PasswordRequiresDigit" => "A senha deve conter pelo menos um número.",
+            "PasswordRequiresLowercase" => "A senha deve conter pelo menos uma letra minúscula.",
+            "PasswordRequiresUniqueChars" => "A senha deve conter pelo menos 4 caracteres diferentes.",
+            "PasswordMismatch" => "A senha atual está incorreta.",
+            _ => error.Description
+        };
     }
 }
