@@ -1,0 +1,88 @@
+@model CampusConnect.Models.RouteTrackerPageViewModel
+
+<div id="route-tracker" class="trip-page" data-route-operator>
+    @Html.AntiForgeryToken()
+    <div class="route-heading">
+        <div>
+            <h1>Painel das rotas</h1>
+            <p data-route-date class="trip-date" hidden></p>
+        </div>
+        <div class="trip-actions route-shortcuts">
+            <a class="trip-button trip-text-action" href="/Admin/Users/Call">Abrir chamada de hoje</a>
+        </div>
+    </div>
+    <div class="trip-columns route-layout">
+        <fieldset data-route-options class="trip-card route-options" hidden>
+            <legend class="visually-hidden">Rota</legend>
+            <h2 aria-hidden="true">Rota</h2>
+            <div data-route-radios class="route-options"></div>
+        </fieldset>
+        <section class="trip-card" aria-labelledby="route-panel-name">
+            <div data-route-content hidden>
+                <h2 id="route-panel-name" data-route-name tabindex="-1"></h2>
+                <p data-route-summary tabindex="-1"></p>
+                <p data-route-order class="trip-support" hidden>A ordem das paradas após a UENF ainda será confirmada.</p>
+                <button data-route-primary type="button" class="trip-button trip-primary route-primary mb-2" hidden></button>
+                <div class="trip-actions">
+                    <button data-route-undo type="button" class="trip-button trip-text-action" hidden>Voltar 1 etapa</button>
+                    <button data-route-release type="button" class="trip-button trip-text-action" aria-controls="route-release-confirmation"
+                            aria-expanded="false" hidden>Liberar rota</button>
+                </div>
+                <div id="route-release-confirmation" class="trip-remove-confirmation mt-2" role="group" aria-labelledby="route-release-question" hidden>
+                    <p id="route-release-question"></p>
+                    <p class="trip-support">As saídas já registradas serão mantidas.</p>
+                    <div class="trip-actions">
+                        <button data-route-cancel type="button" class="trip-button">Cancelar</button>
+                        <button data-route-confirm type="button" class="trip-button">Confirmar liberação</button>
+                    </div>
+                </div>
+            </div>
+            <p data-route-feedback class="trip-message"></p>
+            <button data-route-refresh type="button" class="trip-button" hidden>Tentar novamente</button>
+            <div data-route-stop-section class="mt-3" hidden>
+                <h2 id="route-panel-stops">Paradas da volta</h2>
+                <ul data-route-stops class="route-stops list-unstyled" aria-labelledby="route-panel-stops" role="list"></ul>
+            </div>
+            <div data-route-announcement class="visually-hidden" role="status"></div>
+        </section>
+    </div>
+    <div class="trip-columns mt-3">
+        <section class="trip-card" aria-labelledby="driver-trip-summary-title">
+            <h2 id="driver-trip-summary-title">Resumo da viagem <span class="trip-support">(hoje)</span></h2>
+            <dl id="driver-trip-summary" class="trip-metrics" hidden>
+                <div><dt>Ida</dt><dd id="driver-trip-outbound"></dd></div>
+                <div><dt>Volta</dt><dd id="driver-trip-return"></dd></div>
+                <div><dt>Só volta</dt><dd id="driver-trip-return-only"></dd></div>
+                <div><dt>Veículo do dia</dt><dd id="driver-trip-vehicle"></dd></div>
+            </dl>
+            <label for="driver-vehicle" class="mt-2">Veículo da viagem</label>
+            <select id="driver-vehicle" class="form-select" aria-describedby="driver-capacity-warning" disabled>
+                <option value="auto">Automático (pela lista)</option>
+                <option value="van">Van</option>
+                <option value="microbus">Micro-ônibus</option>
+                <option value="bus">Ônibus</option>
+                <option value="none">Sem veículo (0 lugares)</option>
+            </select>
+            <p id="driver-capacity-warning" class="trip-support mt-2" hidden></p>
+            <p id="driver-vehicle-status" class="trip-message" role="status"></p>
+            <button id="driver-vehicle-retry" type="button" class="trip-button" hidden>Tentar novamente</button>
+            <button id="driver-summary-refresh" type="button" class="trip-button trip-text-action mt-2">Atualizar resumo</button>
+            <p id="driver-summary-status" class="trip-support mb-0" role="status"></p>
+        </section>
+        <section class="trip-card" aria-labelledby="driver-trip-chart-title">
+            <h2 id="driver-trip-chart-title">Confirmados por instituição</h2>
+            <p id="driver-trip-chart-total"></p>
+            <div id="driver-chart-frame" class="trip-chart" hidden>
+                <canvas id="driver-trip-chart" aria-hidden="true"></canvas>
+            </div>
+            <ul id="driver-trip-institutions" class="trip-institutions" hidden></ul>
+        </section>
+    </div>
+</div>
+<script type="application/json" id="route-tracker-initial-state">@Html.Raw(Model.InitialStateJson)</script>
+<script type="application/json" id="driver-trip-initial-state">@Html.Raw(Model.TripSummaryInitialStateJson)</script>
+
+@section Scripts {
+    <script src="~/js/route-tracker.js" asp-append-version="true" defer></script>
+    <script src="~/js/driver-trip-summary.js" asp-append-version="true" defer></script>
+}

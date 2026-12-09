@@ -26,7 +26,9 @@ namespace CampusConnect.Models
 
         [Required(ErrorMessage = "Preencha sua instituição."), MaxLength(100)]
         public string Instituicao { get; set; } = "";
+        [MaxLength(100)]
         public string NovaInstituicao { get; set; } = "";
+        [MaxLength(40)]
         public string Matricula { get; set; } = "";
 
         [Required(ErrorMessage = "Preencha seu curso."), MaxLength(100)]
@@ -34,5 +36,8 @@ namespace CampusConnect.Models
 
         [RegularExpression(@"\d+/\d+", ErrorMessage = "Insira um período no formato X/X")]
         public string Periodo { get; set; } = "";
+
+        [DataType(DataType.Password), MaxLength(100)]
+        public string? SenhaAtual { get; set; }
     }
 }

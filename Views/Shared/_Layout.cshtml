@@ -1,86 +1,94 @@
-﻿<!DOCTYPE html>
-<html lang="pt-br" data-bs-theme="dark">
+@using Microsoft.AspNetCore.Identity
+@inject SignInManager<ApplicationUser> SignInManager
+@inject UserManager<ApplicationUser> UserManager
+@{
+    var signedIn = SignInManager.IsSignedIn(User);
+    var appUser = signedIn ? await UserManager.GetUserAsync(User) : null;
+    var isAdmin = User.IsInRole("admin");
+    var isMotorista = User.IsInRole("motorista");
+    var firstName = appUser?.Nome?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+    var logoLink = signedIn
+        ? (isMotorista && !isAdmin ? "/Motorista/Rotas" : "/")
+        : Url.Action("Login", "Account");
+}
+<!DOCTYPE html>
+<html lang="pt-BR" data-bs-theme="dark">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#212529" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <title>Campus Connect</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/CampusConnect.styles.css" asp-append-version="true" />
-    <script src="https://kit.fontawesome.com/0a770bd101.js" crossorigin="anonymous"></script>
 </head>
-
 <body>
-    <header>
-        <nav class="navbar shadow border-body" style="background-color:#010409">
-            <div class="container">
-                <a asp-area="" asp-controller="Account" asp-action="Login">
-                    <img src="/images/LOGO.png" width="50px" />
-                </a>
-
-                <div class="d-flex justify-content-between">
-
-                    @using Microsoft.AspNetCore.Identity
-                    @inject SignInManager<ApplicationUser> SignInManager
-                    @inject UserManager<ApplicationUser> UserManager
-
-                    @if (SignInManager.IsSignedIn(User))
-                    {
-                        var appUser = await UserManager.GetUserAsync(User);
-                        if (User.IsInRole("admin"))
+    <header class="campus-header">
+        <nav class="container campus-header-content" aria-label="Navegação principal">
+            <a href="@logoLink" aria-label="@(signedIn ? "Campus Connect, início" : "Campus Connect, entrar")">
+                <img src="/Images/LOGO.png" width="48" height="48" alt="" />
+            </a>
+            @if (signedIn)
+            {
+                <div class="dropdown">
+                    <button type="button" id="campus-menu" class="trip-button" data-bs-toggle="dropdown"
+                            aria-controls="campus-menu-items" aria-expanded="false">
+                        @if (!string.IsNullOrWhiteSpace(firstName))
                         {
-                            <div class="dropdown">
-                                <a class="nav-link dropdown-toggle text-light" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                    @(appUser!.Nome + " (Admin)")
-                                </a>
-                                <ul class="dropdown-menu dropdown-menu-end">
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Users" asp-action="Index">LISTA DE ALUNOS</a></li>
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Users" asp-action="Call">FAZER CHAMADA</a></li>
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Users" asp-action="FullReport">GERAR RELATÓRIO</a></li>
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Account" asp-action="Profile">MEU PERFIL</a></li>
-                                    <li><hr class="dropdown-divider"></li>
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Account" asp-action="Logout">SAIR</a></li>
-                                </ul>
-                            </div>
+                            <span class="d-none d-lg-inline">@firstName </span>
                         }
-                        else if (User.IsInRole("aluno"))
+                        Menu
+                    </button>
+                    <ul id="campus-menu-items" class="dropdown-menu dropdown-menu-end" aria-labelledby="campus-menu">
+                        <li class="campus-menu-identity">
+                            <strong>@appUser?.Nome @appUser?.Sobrenome</strong>
+                            @if (isAdmin)
+                            {
+                                <div>Administrador</div>
+                            }
+                            else if (isMotorista)
+                            {
+                                <div>Motorista</div>
+                            }
+                        </li>
+                        @if (isAdmin)
                         {
-                            <div class="dropdown">
-                                <a class="nav-link dropdown-toggle me-0 text-light" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                    @(appUser!.Nome)
-                                </a>
-                                <ul class="dropdown-menu dropdown-menu-end">
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Account" asp-action="Profile">MEU PERFIL</a></li>
-                                    <li><hr class="dropdown-divider"></li>
-                                    <li><a class="dropdown-item" asp-area="" asp-controller="Account" asp-action="Logout">SAIR</a></li>
-                                </ul>
-                            </div>
+                            <li><a class="dropdown-item" asp-controller="Users" asp-action="Index">Lista de alunos</a></li>
                         }
-                        else
+                        @if (isAdmin || isMotorista)
                         {
-                            <ul class="navbar-nav d-flex align-items-center">
-                                <li><a class="dropdown-item" asp-area="" asp-controller="Account" asp-action="Logout">SAIR</a></li>
-                            </ul>
+                            <li><a class="dropdown-item" href="/Admin/Users/Call">Fazer chamada</a></li>
+                            <li><a class="dropdown-item" href="/Motorista/Rotas">Painel das rotas</a></li>
                         }
-                    }
-                    else
-                    {
-                        <div class="navbar d-flex">
-                            <div class="nav-item me-2">
-                                <a class="btn btn-primary" asp-area="" asp-controller="Account" asp-action="Register">REGISTRAR</a>
-                            </div>
-                            <div class="nav-item">
-                                <a class="btn btn-success" asp-area="" asp-controller="Account" asp-action="Login">ENTRAR</a>
-                            </div>
-                        </div>
-                    }
+                        @if (isAdmin)
+                        {
+                            <li><a class="dropdown-item" asp-controller="Users" asp-action="FullReport">Gerar relatório</a></li>
+                        }
+                        <li><a class="dropdown-item" asp-controller="Account" asp-action="Profile">Meu perfil</a></li>
+                        <li>
+                            <form method="post" asp-controller="Account" asp-action="Logout" asp-antiforgery="false" class="m-0">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="dropdown-item">Sair</button>
+                            </form>
+                        </li>
+                    </ul>
                 </div>
-            </div>
+            }
+            else
+            {
+                <div class="d-flex gap-2">
+                    <a class="btn btn-primary" asp-controller="Account" asp-action="Register">REGISTRAR</a>
+                    <a class="btn btn-success" asp-controller="Account" asp-action="Login">ENTRAR</a>
+                </div>
+            }
         </nav>
     </header>
-
     <div class="container">
-        <main role="main" class="pb-3">
+        <main class="pb-3">
             @RenderBody()
         </main>
     </div>
